@@ -1,4 +1,4 @@
-name: Build Preet Voice Studio APK
+name: Build Preet Voice Studio APK # JVM target fix: Java and Kotlin compile with JDK 17
 on:
   workflow_dispatch:
   push:
