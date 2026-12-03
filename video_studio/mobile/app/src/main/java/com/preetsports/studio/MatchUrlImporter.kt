@@ -53,7 +53,7 @@ class MatchUrlImporter {
         .followRedirects(true)
         .build()
 
-    suspend fun import(iccUrl: String, cricbuzzUrl: String): MatchResearch = withContext(Dispatchers.IO) {
+    suspend fun importMatch(iccUrl: String, cricbuzzUrl: String): MatchResearch = withContext(Dispatchers.IO) {
         val pages = mutableListOf<MatchSourcePage>()
         val warnings = mutableListOf<String>()
         if (iccUrl.isNotBlank()) {
