@@ -145,7 +145,7 @@ class GraphicsPreviewScreen(
 
         // Keep the WebView attached (required for reliable Android drawing) but
         // outside the visible viewport. It is measured at the renderer's 1920x1080.
-        hiddenRendererHost.alpha = 0.01f
+        hiddenRendererHost.alpha = 1f
         hiddenRendererHost.isClickable = false
         hiddenRendererHost.isFocusable = false
         val hiddenParams = LayoutParams(BroadcastGraphicsRenderer.WIDTH, BroadcastGraphicsRenderer.HEIGHT)
