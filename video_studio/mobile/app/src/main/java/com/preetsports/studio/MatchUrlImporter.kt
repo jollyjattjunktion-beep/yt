@@ -53,27 +53,27 @@ class MatchUrlImporter {
         .followRedirects(true)
         .build()
 
-    suspend fun import(iccUrl: String, cricbuzzUrl: String): MatchResearch = withContext(Dispatchers.IO) {
+    suspend fun importMatch(primaryUrl: String, secondaryUrl: String = ""): MatchResearch = withContext(Dispatchers.IO) {
         val pages = mutableListOf<MatchSourcePage>()
         val warnings = mutableListOf<String>()
-        if (iccUrl.isNotBlank()) {
-            try { pages += fetch(iccUrl, "ICC") }
-            catch (e: Exception) { warnings += "ICC source could not be read: ${e.message}" }
+        if (primaryUrl.isNotBlank()) {
+            val sourceName = sourceName(primaryUrl)
+            try { pages += fetch(primaryUrl, sourceName) }
+            catch (e: Exception) { warnings += "$sourceName source could not be read: ${e.message}" }
         }
-        if (cricbuzzUrl.isNotBlank()) {
-            val host = runCatching { URI(cricbuzzUrl.trim()).host.orEmpty().lowercase() }.getOrDefault("")
-            val sourceName = if (host == "crex.com" || host.endsWith(".crex.com")) "CREX" else "Cricbuzz"
-            try { pages += fetch(cricbuzzUrl, sourceName) }
+        if (secondaryUrl.isNotBlank()) {
+            val sourceName = sourceName(secondaryUrl)
+            try { pages += fetch(secondaryUrl, sourceName) }
             catch (e: Exception) { warnings += "$sourceName source could not be read: ${e.message}" }
         }
         require(pages.isNotEmpty()) { "Neither match URL could be imported. Check the links or try again later." }
 
         val allText = pages.joinToString("\n") { it.extractedText }
-        val venue = Regex("Venue:\\s*([^•]+)", RegexOption.IGNORE_CASE)
+        val venue = Regex("(?:Venue|Ground|Stadium)\\s*[:\\-]\\s*([^•|]+)", RegexOption.IGNORE_CASE)
             .find(allText)?.groupValues?.getOrNull(1)?.trim()
-        val date = Regex("Date & Time:\\s*([^•]+)", RegexOption.IGNORE_CASE)
+        val date = Regex("(?:Date\\s*&\\s*Time|Match Date|Date)\\s*[:\\-]\\s*([^•|]+)", RegexOption.IGNORE_CASE)
             .find(allText)?.groupValues?.getOrNull(1)?.trim()
-        val cricbuzz = pages.firstOrNull { it.source == "Cricbuzz" || it.source == "CREX" }
+        val cricbuzz = pages.firstOrNull { it.source in setOf("Cricbuzz", "CREX", "AI11", "PerfectLineup") }
         val squad = cricbuzz?.relatedLinks?.entries?.firstOrNull { it.key.contains("squad", true) }?.value
         val scorecard = cricbuzz?.relatedLinks?.entries?.firstOrNull { it.key.contains("scorecard", true) }?.value
         val info = cricbuzz?.relatedLinks?.entries?.firstOrNull { it.key.equals("Info", true) }?.value
@@ -94,14 +94,26 @@ class MatchUrlImporter {
         fetch(rawUrl, source)
     }
 
+    private fun sourceName(rawUrl: String): String {
+        val host = runCatching { URI(rawUrl.trim()).host.orEmpty().lowercase() }.getOrDefault("")
+        return when {
+            host == "ai11.in" || host.endsWith(".ai11.in") -> "AI11"
+            host == "perfectlineup.in" || host.endsWith(".perfectlineup.in") -> "PerfectLineup"
+            host == "crex.com" || host.endsWith(".crex.com") -> "CREX"
+            host == "cricbuzz.com" || host.endsWith(".cricbuzz.com") -> "Cricbuzz"
+            host.contains("espncricinfo.com") -> "ESPNcricinfo"
+            host.contains("icc-cricket.com") -> "ICC"
+            else -> "Cricket source"
+        }
+    }
+
     private fun fetch(rawUrl: String, source: String): MatchSourcePage {
         val uri = URI(rawUrl.trim())
         val host = uri.host?.lowercase().orEmpty()
-        require(uri.scheme == "https" && (host == "icc-cricket.com" || host.endsWith(".icc-cricket.com") ||
-            host == "cricbuzz.com" || host.endsWith(".cricbuzz.com") ||
-            host == "espncricinfo.com" || host.endsWith(".espncricinfo.com") ||
-            host == "howstat.com" || host.endsWith(".howstat.com") ||
-            host == "crex.com" || host.endsWith(".crex.com"))) {
+        require(uri.scheme == "https" && listOf(
+            "icc-cricket.com", "cricbuzz.com", "espncricinfo.com", "howstat.com",
+            "crex.com", "ai11.in", "perfectlineup.in"
+        ).any { host == it || host.endsWith(".$it") }) {
             "Only approved trusted HTTPS cricket-source domains are accepted."
         }
         val request = Request.Builder().url(uri.toASCIIString())
