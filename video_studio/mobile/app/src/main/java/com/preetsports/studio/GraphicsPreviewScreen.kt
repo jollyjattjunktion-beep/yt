@@ -44,6 +44,7 @@ class GraphicsPreviewScreen(
     private val slides = mutableListOf<Slide>()
     private var selectedIndex = 0
     private var isRendering = false
+    private var requestedSlideId: String? = null
 
     private val status = TextView(context)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
@@ -115,7 +116,7 @@ class GraphicsPreviewScreen(
         }
         thumbnailRow.orientation = LinearLayout.HORIZONTAL
         thumbsScroll.addView(thumbnailRow)
-        main.addView(thumbsScroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(54)))
+        main.addView(thumbsScroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(100)))
 
         val nav = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -191,7 +192,11 @@ class GraphicsPreviewScreen(
                     }
                 }
                 buildThumbnails()
-                if (slides.isNotEmpty()) selectSlide(0)
+                if (slides.isNotEmpty()) {
+                    val restoreIndex = requestedSlideId?.let { wanted -> slides.indexOfFirst { it.id == wanted } } ?: -1
+                    requestedSlideId = null
+                    selectSlide(if (restoreIndex >= 0) restoreIndex else 0)
+                }
                 val errors = result.errors.size
                 status.text = if (errors == 0) {
                     "Ready • ${slides.size} / 8 graphics generated"
@@ -210,15 +215,32 @@ class GraphicsPreviewScreen(
     private fun buildThumbnails() {
         thumbnailRow.removeAllViews()
         slides.forEachIndexed { index, slide ->
-            val button = Button(context).apply {
-                text = "${index + 1}. ${slide.title}"
-                textSize = 11f
-                isAllCaps = false
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(3), dp(4), dp(3))
+                setBackgroundColor(0xFF17243A.toInt())
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { selectSlide(index) }
             }
-            val params = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48))
-            params.marginEnd = dp(6)
-            thumbnailRow.addView(button, params)
+            val thumb = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(BitmapFactory.decodeFile(slide.file.absolutePath))
+                contentDescription = "${slide.title} thumbnail"
+            }
+            item.addView(thumb, LinearLayout.LayoutParams(dp(116), dp(65)))
+            val label = TextView(context).apply {
+                text = "${index + 1}. ${slide.title}"
+                textSize = 10f
+                setTextColor(0xFFEAF0FF.toInt())
+                gravity = Gravity.CENTER
+                maxLines = 1
+            }
+            item.addView(label, LinearLayout.LayoutParams(dp(116), dp(22)))
+            val params = LinearLayout.LayoutParams(dp(124), dp(94))
+            params.marginEnd = dp(7)
+            thumbnailRow.addView(item, params)
         }
     }
 
@@ -240,14 +262,9 @@ class GraphicsPreviewScreen(
      */
     private fun regenerateSelected() {
         if (isRendering) return
-        val wantedId = slides.getOrNull(selectedIndex)?.id
+        requestedSlideId = slides.getOrNull(selectedIndex)?.id
         status.text = "Regenerating graphics…"
         generateAll()
-        if (wantedId != null) {
-            // Selection is restored by the next completed render callback in
-            // selectSlide(0); matching selection is handled by render completion
-            // in a later optimization.
-        }
     }
 
     private fun setActionsEnabled(enabled: Boolean) {
@@ -288,7 +305,7 @@ class GraphicsPreviewScreen(
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {\n            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)\n        } else {\n            MediaStore.Images.Media.EXTERNAL_CONTENT_URI\n        }
         val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Gallery entry could not be created")
         try {
             resolver.openOutputStream(uri)?.use { output ->
