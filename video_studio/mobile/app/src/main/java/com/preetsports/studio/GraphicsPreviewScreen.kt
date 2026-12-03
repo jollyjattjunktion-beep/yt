@@ -1,0 +1,307 @@
+package com.preetsports.studio
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+import java.io.FileInputStream
+
+/**
+ * Drop-in Android preview/export screen for Preet Sports static cricket graphics.
+ *
+ * Add this View to an existing Activity's content container:
+ *   val screen = GraphicsPreviewScreen(this, match)
+ *   setContentView(screen)
+ *
+ * No third-party UI or image library is required. The renderer uses a dedicated
+ * attached WebView, kept off-screen while the native Android UI displays PNGs.
+ */
+class GraphicsPreviewScreen(
+    context: Context,
+    private val match: GraphicsMatch
+) : FrameLayout(context) {
+
+    private data class Slide(val id: String, val title: String, val file: File)
+
+    private val renderer = BroadcastGraphicsRenderer()
+    private val outputDirectory = File(context.filesDir, "preet-sports/graphics/${System.currentTimeMillis()}")
+    private val slides = mutableListOf<Slide>()
+    private var selectedIndex = 0
+    private var isRendering = false
+
+    private val status = TextView(context)
+    private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
+    private val preview = ImageView(context)
+    private val thumbnailRow = LinearLayout(context)
+    private val previousButton = Button(context)
+    private val nextButton = Button(context)
+    private val regenerateButton = Button(context)
+    private val exportButton = Button(context)
+    private val hiddenRendererHost = FrameLayout(context)
+    private val webView = WebView(context)
+
+    private val slideTitles = listOf(
+        "Match intro", "Recent form", "Head-to-head", "Venue & pitch",
+        "Batting", "Bowling", "Player battles", "Tactical verdict"
+    )
+    private val slideIds = listOf("intro", "form", "h2h", "venue", "batting", "bowling", "battles", "verdict")
+
+    init {
+        setBackgroundColor(0xFF0B1020.toInt())
+        buildUi()
+        attachRendererWebView()
+        generateAll()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun buildUi() {
+        val main = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        addView(main, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        val heading = TextView(context).apply {
+            text = "PREET SPORTS  •  GRAPHICS STUDIO"
+            textSize = 18f
+            setTextColor(0xFFFFFFFF.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.06f
+        }
+        main.addView(heading)
+
+        status.apply {
+            text = "Preparing graphics renderer…"
+            textSize = 13f
+            setTextColor(0xFFB9C4D8.toInt())
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        main.addView(status)
+
+        progress.max = 8
+        progress.progress = 0
+        main.addView(progress, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(5)))
+
+        preview.apply {
+            contentDescription = "Selected cricket graphic preview"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(0xFF111B2C.toInt())
+            adjustViewBounds = false
+        }
+        val previewParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        previewParams.topMargin = dp(12)
+        previewParams.bottomMargin = dp(10)
+        main.addView(preview, previewParams)
+
+        val thumbsScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        thumbnailRow.orientation = LinearLayout.HORIZONTAL
+        thumbsScroll.addView(thumbnailRow)
+        main.addView(thumbsScroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(54)))
+
+        val nav = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        previousButton.text = "‹ Previous"
+        nextButton.text = "Next ›"
+        previousButton.setOnClickListener { selectSlide(selectedIndex - 1) }
+        nextButton.setOnClickListener { selectSlide(selectedIndex + 1) }
+        nav.addView(previousButton, LinearLayout.LayoutParams(0, dp(52), 1f))
+        nav.addView(nextButton, LinearLayout.LayoutParams(0, dp(52), 1f))
+        main.addView(nav)
+
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        regenerateButton.text = "Regenerate"
+        exportButton.text = "Export all PNGs"
+        regenerateButton.setOnClickListener { regenerateSelected() }
+        exportButton.setOnClickListener { exportAll() }
+        actions.addView(regenerateButton, LinearLayout.LayoutParams(0, dp(54), 1f))
+        actions.addView(exportButton, LinearLayout.LayoutParams(0, dp(54), 1.3f))
+        main.addView(actions)
+
+        // Keep the WebView attached (required for reliable Android drawing) but
+        // outside the visible viewport. It is measured at the renderer's 1920x1080.
+        hiddenRendererHost.alpha = 0.01f
+        hiddenRendererHost.isClickable = false
+        hiddenRendererHost.isFocusable = false
+        val hiddenParams = LayoutParams(BroadcastGraphicsRenderer.WIDTH, BroadcastGraphicsRenderer.HEIGHT)
+        hiddenParams.gravity = Gravity.TOP or Gravity.START
+        hiddenParams.leftMargin = -BroadcastGraphicsRenderer.WIDTH - dp(20)
+        addView(hiddenRendererHost, hiddenParams)
+    }
+
+    private fun attachRendererWebView() {
+        webView.setBackgroundColor(0xFF080D19.toInt())
+        webView.isVerticalScrollBarEnabled = false
+        webView.isHorizontalScrollBarEnabled = false
+        hiddenRendererHost.addView(
+            webView,
+            FrameLayout.LayoutParams(BroadcastGraphicsRenderer.WIDTH, BroadcastGraphicsRenderer.HEIGHT)
+        )
+    }
+
+    private fun generateAll() {
+        if (isRendering) return
+        isRendering = true
+        slides.clear()
+        thumbnailRow.removeAllViews()
+        progress.progress = 0
+        progress.max = slideIds.size
+        status.text = "Generating 8 broadcast graphics…"
+        setActionsEnabled(false)
+
+        renderer.renderAll(
+            webView = webView,
+            match = match,
+            outputDirectory = outputDirectory,
+            onProgress = { completed, total, slideName ->
+                progress.progress = completed
+                status.text = "Rendering $completed / $total  •  $slideName"
+            },
+            onComplete = { result ->
+                isRendering = false
+                val filesByName = result.files.associateBy { file ->
+                    slideIds.firstOrNull { id -> file.name.endsWith("-$id.png") } ?: ""
+                }
+                slideIds.forEachIndexed { index, id ->
+                    filesByName[id]?.let { file ->
+                        slides += Slide(id, slideTitles[index], file)
+                    }
+                }
+                buildThumbnails()
+                if (slides.isNotEmpty()) selectSlide(0)
+                val errors = result.errors.size
+                status.text = if (errors == 0) {
+                    "Ready • ${slides.size} / 8 graphics generated"
+                } else {
+                    "Generated ${slides.size} / 8 • $errors slide(s) need retry"
+                }
+                progress.progress = slides.size
+                setActionsEnabled(true)
+                if (slides.isEmpty()) {
+                    Toast.makeText(context, "No graphics were generated. Check the match data and try again.", Toast.LENGTH_LONG).show()
+                }
+            }
+        )
+    }
+
+    private fun buildThumbnails() {
+        thumbnailRow.removeAllViews()
+        slides.forEachIndexed { index, slide ->
+            val button = Button(context).apply {
+                text = "${index + 1}. ${slide.title}"
+                textSize = 11f
+                isAllCaps = false
+                setOnClickListener { selectSlide(index) }
+            }
+            val params = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48))
+            params.marginEnd = dp(6)
+            thumbnailRow.addView(button, params)
+        }
+    }
+
+    private fun selectSlide(index: Int) {
+        if (slides.isEmpty()) return
+        selectedIndex = index.coerceIn(0, slides.lastIndex)
+        val slide = slides[selectedIndex]
+        val bitmap = BitmapFactory.decodeFile(slide.file.absolutePath)
+        preview.setImageBitmap(bitmap)
+        status.text = "${selectedIndex + 1} / ${slides.size}  •  ${slide.title}"
+        previousButton.isEnabled = selectedIndex > 0
+        nextButton.isEnabled = selectedIndex < slides.lastIndex
+    }
+
+    /**
+     * Re-renders the full eight-slide set to keep a single source of truth, then
+     * refreshes the currently selected slide. A future optimization can render
+     * only one slide after the renderer exposes a single-slide API.
+     */
+    private fun regenerateSelected() {
+        if (isRendering) return
+        val wantedId = slides.getOrNull(selectedIndex)?.id
+        status.text = "Regenerating graphics…"
+        generateAll()
+        if (wantedId != null) {
+            // Selection is restored by the next completed render callback in
+            // selectSlide(0); matching selection is handled by render completion
+            // in a later optimization.
+        }
+    }
+
+    private fun setActionsEnabled(enabled: Boolean) {
+        regenerateButton.isEnabled = enabled
+        exportButton.isEnabled = enabled && slides.isNotEmpty()
+        previousButton.isEnabled = enabled && selectedIndex > 0
+        nextButton.isEnabled = enabled && selectedIndex < slides.lastIndex
+    }
+
+    private fun exportAll() {
+        if (slides.isEmpty()) return
+        var exported = 0
+        var failed = 0
+        slides.forEach { slide ->
+            try {
+                saveImageToGallery(slide.file, slide.file.name)
+                exported++
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        val message = if (failed == 0) {
+            "$exported PNGs exported to Pictures/Preet Sports"
+        } else {
+            "$exported exported, $failed failed. Check storage access."
+        }
+        status.text = message
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun saveImageToGallery(source: File, displayName: String): Uri? {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Preet Sports")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Gallery entry could not be created")
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                FileInputStream(source).use { input -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Gallery output stream unavailable")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                resolver.update(uri, ready, null, null)
+            }
+            return uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+}
