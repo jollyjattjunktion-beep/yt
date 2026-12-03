@@ -1,12 +1,7 @@
 package com.preetsports.studio
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.webkit.WebView
@@ -19,7 +14,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
-import java.io.FileInputStream
 
 /**
  * Drop-in Android preview/export screen for Preet Sports static cricket graphics.
@@ -293,7 +287,7 @@ class GraphicsPreviewScreen(
         var failed = 0
         slides.forEach { slide ->
             try {
-                saveImageToGallery(slide.file, slide.file.name)
+                GalleryPngExporter.export(context, slide.file, slide.file.name)
                 exported++
             } catch (_: Exception) {
                 failed++
@@ -308,34 +302,4 @@ class GraphicsPreviewScreen(
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 
-    private fun saveImageToGallery(source: File, displayName: String): Uri? {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Preet Sports")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        }
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-        val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Gallery entry could not be created")
-        try {
-            resolver.openOutputStream(uri)?.use { output ->
-                FileInputStream(source).use { input -> input.copyTo(output) }
-            } ?: throw IllegalStateException("Gallery output stream unavailable")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                resolver.update(uri, ready, null, null)
-            }
-            return uri
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    }
 }
