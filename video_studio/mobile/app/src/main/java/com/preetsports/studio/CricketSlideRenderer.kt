@@ -72,10 +72,12 @@ class CricketSlideRenderer(private val context: Context) {
         drawMetricPanel(canvas, 995f, 270f, 820f, 570f, "SPIN", spin?.toString() ?: "N/A",
             "WICKETS", orange)
         if (total != null) {
+            val paceValue = pace!!
+            val spinValue = spin!!
             val barX = 220f
             val barY = 760f
             val barW = 1480f
-            val paceW = barW * pace!!.toFloat() / total.toFloat()
+            val paceW = barW * paceValue.toFloat() / total.toFloat()
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = teal }
             canvas.drawRoundRect(RectF(barX, barY, barX + paceW, barY + 34f), 17f, 17f, paint)
             paint.color = orange
