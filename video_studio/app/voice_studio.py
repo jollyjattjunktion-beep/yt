@@ -66,14 +66,14 @@ def _generate(text: str, ref_path: Path, ref_text: str | None, output_path: Path
         audio = model.generate(**kwargs)
     if not audio:
         raise RuntimeError("OmniVoice returned no audio.")
+    import numpy as np
+    import soundfile as sf
     sample = audio[0]
     if hasattr(sample, "detach"):
         sample = sample.detach().cpu().numpy()
     sample = np.asarray(sample).squeeze()
     if sample.size == 0:
         raise RuntimeError("Generated audio is empty.")
-    import numpy as np
-    import soundfile as sf
     sf.write(str(output_path), sample, 24000)
     return int(sample.shape[-1] / 24000)
 
