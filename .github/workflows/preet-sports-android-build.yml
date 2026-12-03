@@ -1,5 +1,9 @@
 name: Preet Sports Android APK Build
 
+concurrency:
+  group: preet-android-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
