@@ -11,6 +11,7 @@ import android.widget.*
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -89,7 +90,12 @@ class MainActivity : Activity() {
                 wavBytes=audioConn.inputStream.use { it.readBytes() }
                 runOnUiThread { status.text="Voice generated successfully · WAV ready."; playButton.isEnabled=true; generateButton.isEnabled=true }
             } catch(e:Exception) {
-                runOnUiThread { status.text="Generation failed: "+(e.message ?: "Unknown error")+"\\nCheck that the OmniVoice runtime is installed on the server."; generateButton.isEnabled=true }
+                val raw = e.message ?: "Unknown error"
+                val detail = try { JSONObject(raw).optString("detail", raw) } catch (_: Exception) { raw }
+                runOnUiThread {
+                    status.text = "Generation failed: $detail\\nThe app is connected, but the voice model server is not ready."
+                    generateButton.isEnabled = true
+                }
             }
         }
     }
