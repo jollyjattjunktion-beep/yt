@@ -25,6 +25,13 @@ async def lifespan(app: FastAPI):
 
 app=FastAPI(title=settings.app_name,version="0.4.0",lifespan=lifespan)
 
+from .voice_studio import router as voice_router
+app.include_router(voice_router)
+
+@app.get("/voice", response_class=HTMLResponse)
+def voice_studio_home():
+    return Path(__file__).with_name("voice_dashboard.html").read_text(encoding="utf-8")
+
 @app.get("/",response_class=HTMLResponse)
 def home():
     return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
