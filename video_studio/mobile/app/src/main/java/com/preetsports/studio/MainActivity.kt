@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PreAnalysisHome() {
     var matchUrl by remember { mutableStateOf("") }
+    var supplementaryUrls by remember { mutableStateOf("") }
     var research by remember { mutableStateOf<MatchResearch?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -59,9 +60,17 @@ private fun PreAnalysisHome() {
             value = matchUrl,
             onValueChange = { matchUrl = it; error = null },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("CREX / Cricbuzz match URL") },
-            placeholder = { Text("https://...") },
+            label = { Text("Primary match URL (AI11 / CREX / Cricbuzz)") },
+            placeholder = { Text("https://www.ai11.in/cricket/...") },
             singleLine = true
+        )
+        OutlinedTextField(
+            value = supplementaryUrls,
+            onValueChange = { supplementaryUrls = it; error = null },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Optional research URLs (one per line)") },
+            placeholder = { Text("PerfectLineup, CREX, venue stats, scorecards…") },
+            minLines = 2
         )
         Button(
             onClick = {
@@ -70,7 +79,9 @@ private fun PreAnalysisHome() {
                     error = null
                     research = null
                     try {
-                        research = MatchUrlImporter().importMatch(iccUrl = "", cricbuzzUrl = matchUrl)
+                        val urls = listOf(matchUrl) + supplementaryUrls
+                            .lines().flatMap { it.split(",") }.map { it.trim() }
+                        research = MatchUrlImporter().importMatch(urls)
                     } catch (e: Exception) {
                         error = e.message ?: "Could not import this match."
                     } finally {
@@ -79,7 +90,7 @@ private fun PreAnalysisHome() {
                 }
             },
             enabled = !loading && matchUrl.startsWith("https://")
-        ) { Text(if (loading) "Importing match…" else "Import match data") }
+        ) { Text(if (loading) "Importing sources…" else "Import match + research sources") }
 
         if (loading) CircularProgressIndicator()
         error?.let { Text("Import error: $it", color = MaterialTheme.colorScheme.error) }
@@ -87,9 +98,12 @@ private fun PreAnalysisHome() {
             Text("Imported: ${result.matchTitle}", style = MaterialTheme.typography.titleLarge)
             Text("Venue: ${result.venue ?: "Needs verification"}")
             Text("Date/time: ${result.dateTime ?: "Needs verification"}")
-            Text("Sources: ${result.pages.size}")
+            Text("Sources imported: ${result.pages.size}")
+            result.pages.forEach { page ->
+                Text("• ${page.source}: ${page.title}", style = MaterialTheme.typography.bodySmall)
+            }
             result.warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-            Text("Research is not a confirmed playing XI. Missing facts must be verified before narration.")
+            Text("Research is not a confirmed playing XI. Imported page text is not automatically verified match statistics.")
             Spacer(Modifier.height(8.dp))
             Text("Next: cricket analysis → Hinglish script → voice → graphics → MP4.")
         }
