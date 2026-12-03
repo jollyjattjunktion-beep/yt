@@ -310,7 +310,11 @@ class GraphicsPreviewScreen(
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {\n            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)\n        } else {\n            MediaStore.Images.Media.EXTERNAL_CONTENT_URI\n        }
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
         val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Gallery entry could not be created")
         try {
             resolver.openOutputStream(uri)?.use { output ->
