@@ -56,7 +56,13 @@ class FfmpegVideoRenderer(private val context: Context) {
                 " -r 30 -c:v h264_mediacodec -b:v 8M -c:a aac -b:a 192k -shortest -movflags +faststart " +
                 quote(outputMp4.absolutePath))
             onProgress("Rendering MP4 on this Android device…")
-            val session = FFmpegKit.execute(command)
+            var session = FFmpegKit.execute(command)
+            if (!ReturnCode.isSuccess(session.returnCode)) {
+                // Some devices do not expose the MediaCodec encoder through FFmpeg.
+                // Fall back to the broadly available MPEG-4 Part 2 encoder.
+                val fallback = command.replace("-c:v h264_mediacodec -b:v 8M", "-c:v mpeg4 -q:v 3")
+                session = FFmpegKit.execute(fallback)
+            }
             if (!ReturnCode.isSuccess(session.returnCode)) {
                 error("FFmpeg failed: ${session.failStackTrace ?: session.allLogsAsString}")
             }
