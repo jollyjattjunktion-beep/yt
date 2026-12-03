@@ -44,6 +44,7 @@ class GraphicsPreviewScreen(
     private var selectedIndex = 0
     private var isRendering = false
     private var requestedSlideId: String? = null
+    private var hasStarted = false
 
     private val status = TextView(context)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
@@ -66,7 +67,14 @@ class GraphicsPreviewScreen(
         setBackgroundColor(0xFF0B1020.toInt())
         buildUi()
         attachRendererWebView()
-        generateAll()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!hasStarted) {
+            hasStarted = true
+            generateAll()
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
