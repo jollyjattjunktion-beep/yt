@@ -68,7 +68,34 @@ class MainActivity : ComponentActivity() {
         status.text = "Reading match page…"
         lifecycleScope.launch {
             try {
-                val research = importer.importMatch(url)
+                var research = try {
+                    importer.importMatch(url)
+                } catch (httpError: Exception) {
+                    // WebCapture-style WebView fallback handles JavaScript-rendered fixture pages.
+                    val rendered = BrowserRenderedMatchCapture(this@MainActivity).capture(url)
+                    MatchResearch(
+                        pages = listOf(rendered),
+                        matchTitle = rendered.title,
+                        venue = null,
+                        dateTime = null,
+                        squadUrl = null,
+                        scorecardUrl = null,
+                        warnings = listOf("Used browser-rendered extraction because direct HTML retrieval failed: ${httpError.message}")
+                    )
+                }
+                val firstPage = research.pages.firstOrNull()
+                if (firstPage == null || firstPage.extractedText.length < 350) {
+                    try {
+                        val rendered = BrowserRenderedMatchCapture(this@MainActivity).capture(url)
+                        research = research.copy(
+                            pages = listOf(rendered) + research.pages,
+                            matchTitle = rendered.title.ifBlank { research.matchTitle },
+                            warnings = research.warnings + "Added JavaScript-rendered page content using the WebCapture WebView fallback."
+                        )
+                    } catch (browserError: Exception) {
+                        research = research.copy(warnings = research.warnings + "Browser-rendered extraction also failed: ${browserError.message}")
+                    }
+                }
                 val primary = research.pages.first()
                 val names = splitTeams(research.matchTitle)
                 val match = GraphicsMatch(
