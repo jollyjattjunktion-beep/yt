@@ -22,7 +22,20 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         working-directory: video_studio
-        run: gradle --no-daemon assembleDebug
+        run: |
+          # Maven Central occasionally rate-limits GitHub-hosted runners (HTTP 429).
+          # Retry dependency resolution before marking the build as failed.
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3"
+            if gradle --no-daemon assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "Gradle build failed after 3 attempts."
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: Preet-Voice-Studio-debug-APK
