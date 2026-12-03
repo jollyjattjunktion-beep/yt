@@ -19,8 +19,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +43,10 @@ private fun PreAnalysisHome() {
     var research by remember { mutableStateOf<MatchResearch?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var ttsStatus by remember { mutableStateOf("Mithi runtime not checked") }
+    var ttsBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -49,7 +54,7 @@ private fun PreAnalysisHome() {
     ) {
         Text("PREET SPORTS", style = MaterialTheme.typography.labelLarge)
         Text("AI Cricket Pre-Analysis Studio", style = MaterialTheme.typography.headlineMedium)
-        Text("Create an 8–12 minute, 16:9 cricket analysis video from a match URL.")
+        Text("Create an 8–12 minute, 16:9 cricket analysis video.")
         OutlinedTextField(
             value = matchUrl,
             onValueChange = { matchUrl = it; error = null },
@@ -84,8 +89,49 @@ private fun PreAnalysisHome() {
             Text("Date/time: ${result.dateTime ?: "Needs verification"}")
             Text("Sources: ${result.pages.size}")
             result.warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            Text("Research is not a confirmed playing XI. Missing facts must be verified before narration.")
             Spacer(Modifier.height(8.dp))
-            Text("Next modules: verified cricket analysis → Hinglish script → Mithi voice → graphics → MP4.")
+            Text("Next: cricket analysis → Hinglish script → voice → graphics → MP4.")
         }
+
+        Spacer(Modifier.height(18.dp))
+        Text("LOCAL HINDI VOICE", style = MaterialTheme.typography.titleMedium)
+        Text(ttsStatus, style = MaterialTheme.typography.bodySmall)
+        Button(
+            enabled = !ttsBusy,
+            onClick = {
+                scope.launch {
+                    ttsBusy = true
+                    ttsStatus = "Checking localhost Mithi runtime…"
+                    val available = MithiLocalTtsEngine().isAvailable()
+                    ttsStatus = if (available) "Mithi local runtime connected."
+                        else "Not connected. Start the Termux Mithi runtime; see mobile/mithi_runtime/README.md."
+                    ttsBusy = false
+                }
+            }
+        ) { Text("Check Mithi connection") }
+        Button(
+            enabled = !ttsBusy,
+            onClick = {
+                scope.launch {
+                    ttsBusy = true
+                    ttsStatus = "Generating a short local Hindi voice preview…"
+                    try {
+                        val out = File(context.filesDir, "voice-preview.wav")
+                        MithiLocalTtsEngine().synthesize(
+                            text = "नमस्कार दोस्तों, प्रीत स्पोर्ट्स में आपका स्वागत है। आज के मुकाबले का विश्लेषण शुरू करते हैं।",
+                            outputWav = out,
+                            voice = "satvik",
+                            language = "hi"
+                        )
+                        ttsStatus = "Voice preview created: ${out.name} (${out.length()} bytes)"
+                    } catch (e: Exception) {
+                        ttsStatus = "Voice preview failed: ${e.message}"
+                    } finally {
+                        ttsBusy = false
+                    }
+                }
+            }
+        ) { Text("Generate Hindi voice preview") }
     }
 }
