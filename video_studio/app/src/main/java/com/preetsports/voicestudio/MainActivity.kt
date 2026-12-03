@@ -89,8 +89,7 @@ class MainActivity : Activity() {
                 wavBytes=audioConn.inputStream.use { it.readBytes() }
                 runOnUiThread { status.text="Voice generated successfully · WAV ready."; playButton.isEnabled=true; generateButton.isEnabled=true }
             } catch(e:Exception) {
-                runOnUiThread { status.text="Generation failed: "+(e.message ?: "Unknown error")+"
-Check that the OmniVoice runtime is installed on the server."; generateButton.isEnabled=true }
+                runOnUiThread { status.text="Generation failed: "+(e.message ?: "Unknown error")+"\\nCheck that the OmniVoice runtime is installed on the server."; generateButton.isEnabled=true }
             }
         }
     }
