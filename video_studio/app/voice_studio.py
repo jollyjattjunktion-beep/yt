@@ -9,7 +9,6 @@ import uuid
 from pathlib import Path
 from threading import Lock
 
-import numpy as np
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
@@ -73,6 +72,7 @@ def _generate(text: str, ref_path: Path, ref_text: str | None, output_path: Path
     sample = np.asarray(sample).squeeze()
     if sample.size == 0:
         raise RuntimeError("Generated audio is empty.")
+    import numpy as np
     import soundfile as sf
     sf.write(str(output_path), sample, 24000)
     return int(sample.shape[-1] / 24000)
