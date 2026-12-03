@@ -1,6 +1,6 @@
 package com.preetsports.studio
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.graphics.Color
 import android.os.Bundle
 import android.widget.Button
@@ -12,7 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import java.net.URI
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private val importer = MatchUrlImporter()
     private lateinit var urlInput: EditText
     private lateinit var status: TextView
@@ -103,8 +103,10 @@ class MainActivity : Activity() {
     }
 
     private fun splitTeams(title: String): Pair<String?, String?> {
-        val clean = title.substringBefore(" Match Info", ignoreCase = true)
-            .substringBefore(" - ").replace(Regex("(?i)^imported:\\s*"), "").trim()
+        val infoIndex = title.indexOf(" Match Info", ignoreCase = true)
+        val withoutInfo = if (infoIndex >= 0) title.substring(0, infoIndex) else title
+        val clean = withoutInfo.substringBefore(" - ")
+            .replace(Regex("(?i)^imported:\\s*"), "").trim()
         val parts = clean.split(Regex("(?i)\\s+vs\\.?\\s+"), limit = 2)
         return if (parts.size == 2) parts[0].trim() to parts[1].trim() else null to null
     }
