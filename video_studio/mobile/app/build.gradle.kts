@@ -34,5 +34,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.18.3")
+    // LGPL-only Android FFmpegKit-compatible distribution; avoid the GPL variant.
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
