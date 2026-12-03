@@ -104,7 +104,7 @@ class MainActivity : Activity() {
 
     private fun splitTeams(title: String): Pair<String?, String?> {
         val clean = title.substringBefore(" Match Info", ignoreCase = true)
-            .substringBefore(" - ").trim()
+            .substringBefore(" - ").replace(Regex("(?i)^imported:\\s*"), "").trim()
         val parts = clean.split(Regex("(?i)\\s+vs\\.?\\s+"), limit = 2)
         return if (parts.size == 2) parts[0].trim() to parts[1].trim() else null to null
     }
