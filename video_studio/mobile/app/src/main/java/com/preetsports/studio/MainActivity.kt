@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         status.text = "Reading match page…"
         lifecycleScope.launch {
             try {
-                val research = importer.import(url, "")
+                val research = importer.importMatch(url)
                 val primary = research.pages.first()
                 val names = splitTeams(research.matchTitle)
                 val match = GraphicsMatch(
