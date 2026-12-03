@@ -6,6 +6,9 @@ Android-first app for creating 8–12 minute, 16:9 cricket pre-analysis videos.
 
 - Native Kotlin + Jetpack Compose app scaffold.
 - Existing `MatchUrlImporter` is retained and called from the match URL screen.
+- Local Mithi bridge uses a Termux/Ubuntu localhost sidecar; this is experimental until verified on the target phone.
+- 1080p data-driven probable-XI and pace-vs-spin slide renderers are included.
+- MP4 assembly uses the LGPL `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7` package with a device-encoder fallback.
 - CREX/Cricbuzz/ICC/ESPNcricinfo/Howstat domain allow-list remains enforced by the importer.
 - Import warnings are displayed rather than silently filling missing facts.
 
