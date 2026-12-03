@@ -65,7 +65,7 @@ private fun PreAnalysisHome() {
                     error = null
                     research = null
                     try {
-                        research = MatchUrlImporter().import(iccUrl = "", cricbuzzUrl = matchUrl)
+                        research = MatchUrlImporter().importMatch(iccUrl = "", cricbuzzUrl = matchUrl)
                     } catch (e: Exception) {
                         error = e.message ?: "Could not import this match."
                     } finally {
