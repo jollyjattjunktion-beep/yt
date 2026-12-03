@@ -42,6 +42,7 @@ data class MatchResearch(
         appendLine("SQUAD URL: ${squadUrl ?: "Not found"}")
         appendLine("SCORECARD URL: ${scorecardUrl ?: "Not found"}")
         appendLine("Do not infer missing pitch reports, head-to-head figures, squads or player identities.")
+        appendLine("A page being imported does not mean every statistic on it has been verified or extracted.")
     }
 }
 
@@ -53,56 +54,76 @@ class MatchUrlImporter {
         .followRedirects(true)
         .build()
 
-    suspend fun importMatch(iccUrl: String, cricbuzzUrl: String): MatchResearch = withContext(Dispatchers.IO) {
+    /** Import a primary fixture URL plus any optional research URLs, one per line in the UI. */
+    suspend fun importMatch(matchUrls: List<String>): MatchResearch = withContext(Dispatchers.IO) {
+        val urls = matchUrls.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        require(urls.isNotEmpty()) { "Enter at least one cricket match or research URL." }
+
         val pages = mutableListOf<MatchSourcePage>()
         val warnings = mutableListOf<String>()
-        if (iccUrl.isNotBlank()) {
-            try { pages += fetch(iccUrl, "ICC") }
-            catch (e: Exception) { warnings += "ICC source could not be read: ${e.message}" }
+        urls.forEachIndexed { index, url ->
+            try {
+                pages += fetch(url, if (index == 0) "Primary match source" else "Supplementary source")
+            } catch (e: Exception) {
+                warnings += "Could not import $url: ${e.message ?: "unknown error"}"
+            }
         }
-        if (cricbuzzUrl.isNotBlank()) {
-            val host = runCatching { URI(cricbuzzUrl.trim()).host.orEmpty().lowercase() }.getOrDefault("")
-            val sourceName = if (host == "crex.com" || host.endsWith(".crex.com")) "CREX" else "Cricbuzz"
-            try { pages += fetch(cricbuzzUrl, sourceName) }
-            catch (e: Exception) { warnings += "$sourceName source could not be read: ${e.message}" }
+        require(pages.isNotEmpty()) {
+            "No source could be imported. Check the URLs, internet connection and source availability."
         }
-        require(pages.isNotEmpty()) { "Neither match URL could be imported. Check the links or try again later." }
 
         val allText = pages.joinToString("\n") { it.extractedText }
-        val venue = Regex("Venue:\\s*([^•]+)", RegexOption.IGNORE_CASE)
-            .find(allText)?.groupValues?.getOrNull(1)?.trim()
-        val date = Regex("Date & Time:\\s*([^•]+)", RegexOption.IGNORE_CASE)
-            .find(allText)?.groupValues?.getOrNull(1)?.trim()
-        val cricbuzz = pages.firstOrNull { it.source == "Cricbuzz" || it.source == "CREX" }
-        val squad = cricbuzz?.relatedLinks?.entries?.firstOrNull { it.key.contains("squad", true) }?.value
-        val scorecard = cricbuzz?.relatedLinks?.entries?.firstOrNull { it.key.contains("scorecard", true) }?.value
-        val info = cricbuzz?.relatedLinks?.entries?.firstOrNull { it.key.equals("Info", true) }?.value
-        listOf("Cricbuzz Squads" to squad, "Cricbuzz Info" to info, "Cricbuzz Scorecard" to scorecard)
-            .forEach { (label, url) ->
-                if (url != null) try { pages += fetch(url, label) }
-                catch (e: Exception) { warnings += "$label page could not be read: ${e.message}" }
-            }
-        val title = cricbuzz?.title?.takeIf { it.isNotBlank() }
-            ?: pages.first().title
-        if (venue == null) warnings += "Venue was not extracted; confirm it before using it in the video."
-        if (squad == null) warnings += "A squad link was not found on the supplied match page."
-        warnings += "Pitch report and head-to-head are not assumed to exist on the fixture page; they need separate verified sources."
+        val venue = Regex(
+            "(?:Venue|Ground|Stadium|Match venue)\\s*[:：-]\\s*([^|•·]{3,100})",
+            RegexOption.IGNORE_CASE
+        ).find(allText)?.groupValues?.getOrNull(1)?.trim()?.trimEnd('.', ',')
+        val date = Regex(
+            "(?:Date\\s*(?:&|and)?\\s*Time|Match Date|Start Date|Date)\\s*[:：-]\\s*([^|•·]{3,100})",
+            RegexOption.IGNORE_CASE
+        ).find(allText)?.groupValues?.getOrNull(1)?.trim()?.trimEnd('.', ',')
+        val squad = pages.asSequence().flatMap { it.relatedLinks.entries.asSequence() }
+            .firstOrNull { it.key.contains("squad", true) || it.key.contains("line-up", true) }?.value
+        val scorecard = pages.asSequence().flatMap { it.relatedLinks.entries.asSequence() }
+            .firstOrNull { it.key.contains("scorecard", true) || it.key.contains("score card", true) }?.value
+        val title = pages.firstOrNull { it.title.isNotBlank() }?.title
+            ?: "Cricket match research"
+
+        if (venue == null) warnings += "Venue was not extracted from the supplied pages; verify it before narration."
+        if (date == null) warnings += "Date/time was not extracted from the supplied pages; verify it before narration."
+        if (squad == null) warnings += "No squad/line-up link was found. Do not present a confirmed playing XI."
+        if (scorecard == null) warnings += "No scorecard link was found. Recent-match scorecards need a separate source."
+        warnings += "Pitch report, head-to-head and recent-match statistics require explicit source evidence; a fixture page alone is not proof."
         MatchResearch(pages, title, venue, date, squad, scorecard, warnings)
     }
 
-    suspend fun fetchTrustedSupplementary(rawUrl: String, source: String): MatchSourcePage = withContext(Dispatchers.IO) {
-        fetch(rawUrl, source)
+    /** Backward-compatible entry point for the earlier two-field importer. */
+    suspend fun importMatch(iccUrl: String, cricbuzzUrl: String): MatchResearch =
+        importMatch(listOf(iccUrl, cricbuzzUrl))
+
+    suspend fun fetchTrustedSupplementary(rawUrl: String, source: String): MatchSourcePage =
+        withContext(Dispatchers.IO) { fetch(rawUrl, source) }
+
+    private fun sourceName(host: String): String = when {
+        host == "ai11.in" || host.endsWith(".ai11.in") -> "AI11"
+        host == "perfectlineup.in" || host.endsWith(".perfectlineup.in") -> "PerfectLineup"
+        host == "teamgeneration.in" || host.endsWith(".teamgeneration.in") -> "TeamGeneration"
+        host == "crex.com" || host.endsWith(".crex.com") -> "CREX"
+        host == "cricbuzz.com" || host.endsWith(".cricbuzz.com") -> "Cricbuzz"
+        host == "espncricinfo.com" || host.endsWith(".espncricinfo.com") -> "ESPNcricinfo"
+        host == "icc-cricket.com" || host.endsWith(".icc-cricket.com") -> "ICC"
+        host == "howstat.com" || host.endsWith(".howstat.com") -> "Howstat"
+        else -> "Cricket source"
     }
 
     private fun fetch(rawUrl: String, source: String): MatchSourcePage {
         val uri = URI(rawUrl.trim())
         val host = uri.host?.lowercase().orEmpty()
-        require(uri.scheme == "https" && (host == "icc-cricket.com" || host.endsWith(".icc-cricket.com") ||
-            host == "cricbuzz.com" || host.endsWith(".cricbuzz.com") ||
-            host == "espncricinfo.com" || host.endsWith(".espncricinfo.com") ||
-            host == "howstat.com" || host.endsWith(".howstat.com") ||
-            host == "crex.com" || host.endsWith(".crex.com"))) {
-            "Only approved trusted HTTPS cricket-source domains are accepted."
+        val approvedHosts = listOf(
+            "icc-cricket.com", "cricbuzz.com", "espncricinfo.com", "howstat.com",
+            "crex.com", "ai11.in", "perfectlineup.in", "teamgeneration.in"
+        )
+        require(uri.scheme == "https" && approvedHosts.any { host == it || host.endsWith(".$it") }) {
+            "Only approved HTTPS cricket-source domains are accepted (AI11, PerfectLineup, TeamGeneration, CREX, Cricbuzz, ICC, ESPNcricinfo and Howstat)."
         }
         val request = Request.Builder().url(uri.toASCIIString())
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
@@ -117,22 +138,32 @@ class MatchUrlImporter {
                 ?.takeIf { it.isNotBlank() } ?: doc.title()
             val description = doc.selectFirst("meta[name=description]")?.attr("content")
                 ?: doc.selectFirst("meta[property=og:description]")?.attr("content").orEmpty()
-            // Prefer the page's main content. Broad body text includes global menus,
-            // trending headlines and video recommendations which are not match facts.
-            doc.select("script, style, nav, footer, header, noscript, aside, form, [role=navigation], [aria-label*=menu i], .navbar, .navigation, .trending, .recommendations, .video-recommendations, .ad, .advertisement").remove()
+
+            // Capture useful structured metadata before removing scripts.
+            val structuredText = doc.select("script[type=application/ld+json]")
+                .joinToString(" ") { it.data().ifBlank { it.html() } }
+            val headings = doc.select("h1, h2, h3").joinToString(" ") { it.text() }
+            doc.select(
+                "script, style, nav, footer, header, noscript, aside, form, [role=navigation], " +
+                    "[aria-label*=menu i], .navbar, .navigation, .trending, .recommendations, " +
+                    ".video-recommendations, .ad, .advertisement"
+            ).remove()
             val main = doc.selectFirst("main, article, [role=main]") ?: doc.body()
-            val text = main?.text().orEmpty()
-                .replace(Regex("\\s+"), " ").trim()
-                .takeIf { it.length >= 120 }
+            val bodyText = main?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
+                .takeIf { it.length >= 60 }
                 ?: doc.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
+            val text = listOf(title, description, headings, structuredText, bodyText)
+                .filter { it.isNotBlank() }.distinct().joinToString(" ")
+                .replace(Regex("\\s+"), " ").trim()
+
             val links = linkedMapOf<String, String>()
             doc.select("a[href]").forEach { a ->
-                val label = a.text().trim()
+                val label = a.text().trim().ifBlank { a.attr("aria-label").trim() }
                 val href = a.absUrl("href")
-                if (label.isNotBlank() && href.isNotBlank() &&
-                    (label.contains("squad", true) || label.contains("scorecard", true) ||
-                     label.equals("Info", true) || label.contains("pitch", true) ||
-                     label.contains("head to head", true))) {
+                val relevant = listOf("squad", "scorecard", "info", "pitch", "head to head",
+                    "recent", "results", "stats", "playing xi", "line-up", "lineup", "venue")
+                    .any { label.contains(it, true) || href.contains(it, true) }
+                if (label.isNotBlank() && href.startsWith("https://") && relevant) {
                     links[label.take(60)] = href
                 }
             }
@@ -144,7 +175,8 @@ class MatchUrlImporter {
                     images[label.take(80)] = imageUrl
                 }
             }
-            MatchSourcePage(source, uri.toString(), title, description, text.take(18000), links, images)
+            MatchSourcePage(sourceName(host).ifBlank { source }, uri.toString(), title,
+                description, text.take(24000), links, images)
         }
     }
 }
