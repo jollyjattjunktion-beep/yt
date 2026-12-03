@@ -155,6 +155,7 @@ class GraphicsPreviewScreen(
 
     private fun attachRendererWebView() {
         webView.setBackgroundColor(0xFF080D19.toInt())
+        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
         hiddenRendererHost.addView(
@@ -226,7 +227,7 @@ class GraphicsPreviewScreen(
             }
             val thumb = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(BitmapFactory.decodeFile(slide.file.absolutePath))
+                setImageBitmap(decodeThumbnail(slide.file))
                 contentDescription = "${slide.title} thumbnail"
             }
             item.addView(thumb, LinearLayout.LayoutParams(dp(116), dp(65)))
@@ -242,6 +243,11 @@ class GraphicsPreviewScreen(
             params.marginEnd = dp(7)
             thumbnailRow.addView(item, params)
         }
+    }
+
+    private fun decodeThumbnail(file: File): android.graphics.Bitmap? {
+        val options = BitmapFactory.Options().apply { inSampleSize = 8 }
+        return BitmapFactory.decodeFile(file.absolutePath, options)
     }
 
     private fun selectSlide(index: Int) {
