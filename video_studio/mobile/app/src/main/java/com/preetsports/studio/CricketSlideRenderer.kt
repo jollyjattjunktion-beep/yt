@@ -82,8 +82,8 @@ class CricketSlideRenderer(private val context: Context) {
             canvas.drawRoundRect(RectF(barX, barY, barX + paceW, barY + 34f), 17f, 17f, paint)
             paint.color = orange
             canvas.drawRoundRect(RectF(barX + paceW, barY, barX + barW, barY + 34f), 17f, 17f, paint)
-            drawText(canvas, "PACE ${(pace * 100 / total)}%", barX, 840f, 30f, teal)
-            drawText(canvas, "SPIN ${(spin!! * 100 / total)}%", barX + 820f, 840f, 30f, orange)
+            drawText(canvas, "PACE ${(paceValue * 100 / total)}%", barX, 840f, 30f, teal)
+            drawText(canvas, "SPIN ${(spinValue * 100 / total)}%", barX + 820f, 840f, 30f, orange)
         }
         val sample = stats?.sampleMatches?.let { "Sample: last $it matches" } ?: "Sample size not supplied"
         drawText(canvas, sample, 110f, 930f, 27f, muted)
