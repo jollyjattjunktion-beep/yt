@@ -1,0 +1,5 @@
+# Optional voice runtime; install on a machine with adequate RAM/VRAM.
+# Install a matching PyTorch build first when using CUDA; see https://pytorch.org/get-started/locally/
+omnivoice
+soundfile
+numpy
