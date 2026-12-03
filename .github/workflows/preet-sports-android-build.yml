@@ -6,6 +6,7 @@ on:
     branches:
       - "feature/automated-video-studio"
       - "feature/offline-cricket-ai"
+      - "feature/android-cricket-preanalysis"
     paths:
       - "video_studio/mobile/**"
 
